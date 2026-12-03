@@ -1,0 +1,11 @@
+LM COULEURS — GitHub Pages
+
+Déposer le contenu de ce dossier à la racine du dépôt (index.html, color-studio.html, diagnostic.html et images/).
+Le site principal remplace index.html ; Color Studio V5.1 reste accessible par le menu.
+
+Photos : remplacer les fichiers dans images/ en conservant exactement les noms et le format JPG (PNG pour logo).
+accueil.jpg : accueil ; lumiere.jpg, ambiance.jpg, caractere.jpg : trois cartes ; maxime.jpg : portrait.
+realisation-01.jpg à realisation-04.jpg : galerie initiale.
+Ajouter realisation-05.jpg à realisation-12.jpg pour afficher automatiquement des photos supplémentaires. Les emplacements absents sont ignorés (requêtes 404 normales).
+Les légendes de la galerie sont génériques ; vérifier que les autres photos correspondent aux textes.
+Le formulaire reste une démonstration ; aucun message envoyé. IA iPhone non validée.
