@@ -126,7 +126,7 @@ details p{margin:8px 0}
 </style>
 </head>
 <body>
-<header><strong>LM COULEURS / COLOR STUDIO · V6.6</strong><a href="index.html">← Retour au site</a></header>
+<header><strong>LM COULEURS / COLOR STUDIO · V6.7</strong><a href="index.html">← Retour au site</a></header>
 <main>
   <div class="intro">
     <p class="eyebrow">Votre intérieur, votre imagination</p>
@@ -294,7 +294,7 @@ let fromCameraMobile=false;
 
 function effectiveMaxSide(){
   if(appleMobile)return 540;
-  if(mobile&&fromCameraMobile)return 480;
+  if(mobile&&fromCameraMobile)return 640;
   return mobile?800:1400;
 }
 
@@ -344,22 +344,22 @@ function render(){
   $('save').disabled=!zones.some(z=>z.mode==='add');
 }
 
-function finalizeLoadedImage(src,drawSource,origW,origH,demo,ticket){
+function finalizeLoadedImage(objectUrl,im,demo,ticket){
   if(ticket!==photoTicket){
-    drawSource?.close?.();
-    if(typeof src==='string'&&src.startsWith('blob:'))URL.revokeObjectURL(src);
+    if(objectUrl.startsWith('blob:'))URL.revokeObjectURL(objectUrl);
     return;
   }
+  const origW=im.naturalWidth||im.width||1;
+  const origH=im.naturalHeight||im.height||1;
   const scale=Math.min(1,effectiveMaxSide()/Math.max(origW,origH));
   const targetW=Math.max(1,Math.round(origW*scale));
   const targetH=Math.max(1,Math.round(origH*scale));
   for(const c of [v,base,mask,out]){c.width=targetW;c.height=targetH}
   const bctx=base.getContext('2d',{willReadFrequently:true});
   bctx.clearRect(0,0,targetW,targetH);
-  bctx.drawImage(drawSource,0,0,targetW,targetH);
-  drawSource?.close?.();
-  if(typeof src==='string'&&src.startsWith('blob:')){
-    setTimeout(()=>URL.revokeObjectURL(src),mobile?600:1500);
+  bctx.drawImage(im,0,0,targetW,targetH);
+  if(objectUrl.startsWith('blob:')){
+    setTimeout(()=>URL.revokeObjectURL(objectUrl),mobile?600:1500);
   }
   points=[];
   zones=[];
@@ -376,49 +376,11 @@ function finalizeLoadedImage(src,drawSource,origW,origH,demo,ticket){
   photoLoaded();
 }
 
-// Chargement optimisé mobile : createImageBitmap redimensionne nativement avant décodage complet en RAM
-// sur iOS et lors de la prise de photo caméra sur Android (Z Flip) pour éviter le pic mémoire.
-async function load(src,demo=false){
+function load(src,demo=false){
   const ticket=++photoTicket;
-  const useBitmapResize=(appleMobile||(mobile&&fromCameraMobile))&&typeof createImageBitmap==='function';
-  if(useBitmapResize){
-    try{
-      status('Chargement de la photo…');
-      const blob=src instanceof Blob?src:await (await fetch(src)).blob();
-      if(ticket!==photoTicket){
-        if(typeof src==='string'&&src.startsWith('blob:'))URL.revokeObjectURL(src);
-        return;
-      }
-      const scaleHint=mobile&&fromCameraMobile?0.25:0.5;
-      let probe=null;
-      try{
-        probe=await createImageBitmap(blob,{resizeWidth:effectiveMaxSide(),resizeHeight:effectiveMaxSide(),resizeQuality:'low'});
-      }catch{
-        probe=await createImageBitmap(blob);
-      }
-      const origW=probe.width,origH=probe.height;
-      const scale=Math.min(1,effectiveMaxSide()/Math.max(origW,origH));
-      const targetW=Math.max(1,Math.round(origW*scale));
-      const targetH=Math.max(1,Math.round(origH*scale));
-      let resized=probe;
-      if(probe.width!==targetW||probe.height!==targetH){
-        try{
-          resized=await createImageBitmap(probe,{resizeWidth:targetW,resizeHeight:targetH,resizeQuality:'medium'});
-          probe.close();
-        }catch{
-          resized=probe;
-        }
-      }
-      finalizeLoadedImage(src,resized,origW,origH,demo,ticket);
-      return;
-    }catch(e){
-      // Repli vers Image() classique si createImageBitmap échoue sur un format particulier
-    }
-  }
-
   let objectUrl=typeof src==='string'?src:URL.createObjectURL(src);
   let im=new Image();
-  im.onload=()=>finalizeLoadedImage(objectUrl,im,im.width,im.height,demo,ticket);
+  im.onload=()=>finalizeLoadedImage(objectUrl,im,demo,ticket);
   im.onerror=()=>{
     if(objectUrl.startsWith('blob:'))URL.revokeObjectURL(objectUrl);
     status('Image non lisible. Essayez un fichier JPG ou PNG.');
@@ -684,10 +646,7 @@ function fileFrom(data,name){const [head,body]=data.split(',');return new File([
 $('leadform').onsubmit=e=>{
   e.preventDefault();
   const d=new FormData(e.target);
-  const text='Projet LM Couleurs
-'+['nom','email','commune','telephone','travaux','delai','commentaire'].map(k=>k+' : '+(d.get(k)||'—')).join('
-')+'
-Accord de recontact : '+(d.has('accord')?'Oui':'Non');
+  const text=['Projet LM Couleurs',...['nom','email','commune','telephone','travaux','delai','commentaire'].map(k=>k+' : '+(d.get(k)||'—')),'Accord de recontact : '+(d.has('accord')?'Oui':'Non')].join('\n');
   const pics=favorites.length?favorites.slice():ready&&zones.some(z=>z.mode==='add')?[shot()]:[];
   const files=pics.map((f,i)=>fileFrom(f.image,'Simulation-'+(i+1)+'-'+f.color.slice(1)+'.jpg'));
   if(pics.length)files.unshift(fileFrom(base.toDataURL('image/jpeg',.88),'Photo-originale.jpg'));
@@ -719,13 +678,10 @@ $('camera').onchange=e=>{
   const f=e.target.files[0];
   if(!f)return;
   fromCameraMobile=true;
+  load(f);
   const input=e.target;
-  status('Traitement de la photo…');
-  setTimeout(()=>{
-    load(f);
-    if(mobile)setTimeout(()=>{input.value=''},900);
-    else input.value='';
-  },mobile?180:0);
+  if(mobile)setTimeout(()=>{input.value=''},800);
+  else input.value='';
 };
 
 $('file').onchange=e=>{
@@ -997,6 +953,6 @@ $('instruction').textContent='Importez une photo ou essayez un exemple.';
 controls62();
 </script>
 </main>
-<footer><span>LM Couleurs · V6.6 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
+<footer><span>LM Couleurs · V6.7 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
 </body>
 </html>
