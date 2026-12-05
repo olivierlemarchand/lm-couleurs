@@ -126,7 +126,7 @@ details p{margin:8px 0}
 </style>
 </head>
 <body>
-<header><strong>LM COULEURS / COLOR STUDIO · V6.8</strong><a href="index.html">← Retour au site</a></header>
+<header><strong>LM COULEURS / COLOR STUDIO · V7.0</strong><a href="index.html">← Retour au site</a></header>
 <main>
   <div class="intro">
     <p class="eyebrow">Votre intérieur, votre imagination</p>
@@ -135,7 +135,7 @@ details p{margin:8px 0}
     <div class="photo-actions">
       <label class="btn camera-label">📷 Prendre une photo<input accept="image/*" capture="environment" hidden="" id="camera" type="file"/></label>
       <label class="btn secondary" id="gallery">Importer<input accept="image/*" hidden="" id="file" type="file"/></label>
-      <span id="demoSlot"><button id="demo" type="button">Essayer un exemple</button></span>
+      <button id="freshStudio" type="button" hidden>Nouvelle pièce (réinitialiser)</button><span id="demoSlot"><button id="demo" type="button">Essayer un exemple</button></span>
     </div>
   </div>
 
@@ -361,6 +361,7 @@ function finalizeLoadedImage(objectUrl,im,demo,ticket){
   if(objectUrl.startsWith('blob:')){
     setTimeout(()=>URL.revokeObjectURL(objectUrl),mobile?600:1500);
   }
+  im.onload=null;im.onerror=null;im.removeAttribute('src');
   points=[];
   zones=[];
   ready=true;
@@ -380,7 +381,7 @@ function load(src,demo=false){
   const ticket=++photoTicket;
   let objectUrl=typeof src==='string'?src:URL.createObjectURL(src);
   let im=new Image();
-  im.onload=()=>finalizeLoadedImage(objectUrl,im,demo,ticket);
+  im.onload=()=>{try{finalizeLoadedImage(objectUrl,im,demo,ticket)}catch(e){if(objectUrl.startsWith('blob:'))URL.revokeObjectURL(objectUrl);status('Erreur de chargement : '+e.message);console.error(e)}};
   im.onerror=()=>{
     if(objectUrl.startsWith('blob:'))URL.revokeObjectURL(objectUrl);
     status('Image non lisible. Essayez un fichier JPG ou PNG.');
@@ -474,7 +475,7 @@ $('demo').onclick=()=>{fromCameraMobile=false;load(demoSrc,true)};
 
 let aiMode=false,busy=false,prompts=[],aiZone=null,worker=null,workerURL=null,aiReady=false,preparing=false,explicitMode=false,requestMode='';
 const originalClick=v.onclick,originalRender=render;
-const workerCode="let lib,model,processor,raw,emb;function dispose(o){if(o)for(const v of Object.values(o))try{v?.dispose?.()}catch{}}async function init(){if(!lib){lib=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');lib.env.allowLocalModels=false;lib.env.backends.onnx.wasm.numThreads=1}}const progress=p=>{if(p.status==='progress')postMessage({progress:'Téléchargement IA : '+Math.round(p.progress||0)+' %'})};onmessage=async({data:d})=>{let inputs,outputs,masks,pipe;try{await init();if(d.type==='prepare'){processor??=await lib.AutoProcessor.from_pretrained('Xenova/slimsam-77-uniform');model??=await lib.SamModel.from_pretrained('Xenova/slimsam-77-uniform',{device:'wasm',dtype:'q8',progress_callback:progress});dispose(emb);emb=null;raw=await lib.RawImage.read(d.image);inputs=await processor(raw,{input_points:[[[0,0]]],input_labels:[[1]]});postMessage({progress:'Préparation de la photo…'});emb=await model.get_image_embeddings(inputs);postMessage({type:'ready'});}else if(d.type==='select'){inputs=await processor(raw,{input_points:[d.points.map(p=>[p.x,p.y])],input_labels:[d.points.map(p=>p.label)]});const {pixel_values,...prompt}=inputs;outputs=await model({...prompt,...emb});masks=await processor.post_process_masks(outputs.pred_masks,inputs.original_sizes,inputs.reshaped_input_sizes);const t=masks[0],n=d.w*d.h,scores=outputs.iou_scores.data;if(t.dims.at(-1)!==d.w||t.dims.at(-2)!==d.h)throw Error('Dimensions du masque');let best=0,score=-Infinity;for(let k=0;k<scores.length;k++){let a=scores[k];for(const p of d.points)if(Boolean(t.data[k*n+Math.floor(p.y)*d.w+Math.floor(p.x)])!==Boolean(p.label))a-=2;if(a>score){best=k;score=a}}let m=new Uint8Array(n);for(let i=0;i<n;i++)m[i]=t.data[best*n+i]?1:0;postMessage({type:'mask',mask:m},[m.buffer]);}}catch(e){postMessage({type:'error',message:e.message||String(e)})}finally{dispose(inputs);dispose(outputs);dispose(masks);if(pipe)try{await pipe.dispose()}catch{}}};";
+const workerCode="let lib,model,processor,raw,emb;function dispose(o,seen=new Set()){if(!o||typeof o!=='object'||seen.has(o))return;seen.add(o);if(typeof o.dispose==='function'){try{o.dispose()}catch{}return}if(ArrayBuffer.isView(o)||o instanceof ArrayBuffer)return;for(const v of Object.values(o))dispose(v,seen)}async function init(){if(!lib){lib=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');lib.env.allowLocalModels=false;lib.env.backends.onnx.wasm.numThreads=1}}const progress=p=>{if(p.status==='progress')postMessage({progress:'Téléchargement IA : '+Math.round(p.progress||0)+' %'})};onmessage=async({data:d})=>{let inputs,outputs,masks,pipe;try{await init();if(d.type==='prepare'){processor??=await lib.AutoProcessor.from_pretrained('Xenova/slimsam-77-uniform');model??=await lib.SamModel.from_pretrained('Xenova/slimsam-77-uniform',{device:'wasm',dtype:'q8',progress_callback:progress});dispose(emb);emb=null;raw=await lib.RawImage.read(d.image);inputs=await processor(raw,{input_points:[[[0,0]]],input_labels:[[1]]});postMessage({progress:'Préparation de la photo…'});emb=await model.get_image_embeddings(inputs);postMessage({type:'ready'});}else if(d.type==='select'){inputs=await processor(raw,{input_points:[d.points.map(p=>[p.x,p.y])],input_labels:[d.points.map(p=>p.label)]});const {pixel_values,...prompt}=inputs;outputs=await model({...prompt,...emb});masks=await processor.post_process_masks(outputs.pred_masks,inputs.original_sizes,inputs.reshaped_input_sizes);const t=masks[0],n=d.w*d.h,scores=outputs.iou_scores.data;if(t.dims.at(-1)!==d.w||t.dims.at(-2)!==d.h)throw Error('Dimensions du masque');let best=0,score=-Infinity;for(let k=0;k<scores.length;k++){let a=scores[k];for(const p of d.points)if(Boolean(t.data[k*n+Math.floor(p.y)*d.w+Math.floor(p.x)])!==Boolean(p.label))a-=2;if(a>score){best=k;score=a}}let m=new Uint8Array(n);for(let i=0;i<n;i++)m[i]=t.data[best*n+i]?1:0;postMessage({type:'mask',mask:m},[m.buffer]);}}catch(e){postMessage({type:'error',message:e.message||String(e)})}finally{dispose(inputs);dispose(outputs);dispose(masks);if(pipe)try{await pipe.dispose()}catch{}}};";
 
 function note(t){$('aiState').textContent=t;$('aiprogress').textContent=t}
 function stopWorker(){if(worker)worker.terminate();if(workerURL)URL.revokeObjectURL(workerURL);worker=null;workerURL=null;aiReady=false;preparing=false;busy=false;requestMode='';$('paintWait').hidden=true}
@@ -681,7 +682,7 @@ $('camera').onchange=e=>{
   fromCameraMobile=true;
   status('Chargement de votre photo…');
   const reader=new FileReader();
-  reader.onload=()=>load(reader.result);
+  reader.onload=()=>{const data=reader.result;e.target.value='';load(data);};
   reader.onerror=()=>status('Impossible de lire la photo.');
   reader.readAsDataURL(f);
 };
@@ -702,7 +703,7 @@ const waitFrame62=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationF
 function progress62(text){$('progressText62').textContent=text;$('progress62').hidden=!text}
 function message62(text){$('aiState').textContent=text;status(text)}
 function mode62(){$('instruction').textContent='Choisissez une couleur, puis touchez la surface à repeindre.'}
-function controls62(){for(const id of ['ai','walls','ceiling','undo62','clear62','favorite','save'])$(id).disabled=!ready||loading62||(['undo62','clear62','favorite','save'].includes(id)&&!zones.length)}
+function controls62(){$('freshStudio').hidden=!ready;for(const id of ['ai','walls','ceiling','undo62','clear62','favorite','save'])$(id).disabled=!ready||loading62||(['undo62','clear62','favorite','save'].includes(id)&&!zones.length)}
 function snapshot62(){history62.push(zones.slice());const maxHist=mobile?5:12;if(history62.length>maxHist)history62.shift()}
 
 function refresh62(){
@@ -856,27 +857,44 @@ function run62(fn){
 photoLoaded=function(){
   generation62++;
   const ticket=generation62;
-  const deferAI=appleMobile||(mobile&&fromCameraMobile);
+  const deferAI=appleMobile;
   fromCameraMobile=false;
   zones=[];history62=[];serial62=0;semantic62={};
   originalPixels62=new Uint8ClampedArray(base.getContext('2d').getImageData(0,0,base.width,base.height).data);
   mode62('wall');loading62=false;refresh62();kind62='';
   message62('Choisissez votre couleur.');
-  if(!deferAI){
+  if(!deferAI&&!aiDisabled64){
     run62(async t=>{await prepare62();if(t===generation62)message62('Votre pièce est prête ! Touchez une surface.')});
   }else{
     message62('Choisissez une couleur, puis touchez une surface.');
   }
 };
 
-const load62=load;
-load=function(...args){
-  if(loading62){
-    if(typeof args[0]==='string'&&args[0].startsWith('blob:'))URL.revokeObjectURL(args[0]);
-    message62('Patientez jusqu’à la fin de l’analyse avant de changer de photo.');
+const load62=previousLoad;
+let changeQueue62=Promise.resolve();
+let changeTicket62=0;
+load=function(src,demo=false){
+  if(favorites.length&&!confirm('Changer de photo effacera vos favoris. Continuer ?')){
+    if(typeof src==='string'&&src.startsWith('blob:'))URL.revokeObjectURL(src);
     return;
   }
-  return load62(...args);
+  const ticket=++changeTicket62;
+  const cameraSource=fromCameraMobile;
+  ++photoTicket;
+  message62('Chargement de votre nouvelle photo…');
+  changeQueue62=changeQueue62.catch(()=>{}).then(async()=>{
+    await task62.catch(()=>{});
+    if(ticket!==changeTicket62){if(typeof src==='string'&&src.startsWith('blob:'))URL.revokeObjectURL(src);return;}
+    kind62='';
+    if(ticket!==changeTicket62){if(typeof src==='string'&&src.startsWith('blob:'))URL.revokeObjectURL(src);return;}
+    generation62++;loading62=false;ready=false;
+    zones=[];history62=[];points=[];originalPixels62=null;semantic62={};
+    favorites=[];prepared=null;drawCards();
+    for(const c of [v,base,mask,out]){c.width=1;c.height=1;}
+    v.hidden=true;$('emptyPhoto').hidden=false;controls62();progress62('');
+    fromCameraMobile=cameraSource;
+    load62(src,demo);
+  }).catch(e=>message62('Impossible de charger la photo : '+e.message));
 };
 
 // Gestion unifiée du toucher (pointerup sur iOS pour éviter les délais/ratés de click dans un conteneur sticky)
@@ -950,11 +968,12 @@ chooseColor=function(c){$('color').value=c;updateShade()};
 $('color').oninput=updateShade;
 shot=function(){render();return {image:out.toDataURL('image/jpeg',.88),color:$('color').value,name:zones.map(z=>z.name+' '+z.color).join(' · ')||'Simulation'}};
 
+$('freshStudio').onclick=()=>{if((zones.length||favorites.length)&&!confirm('Réinitialiser le Studio ? Les simulations et favoris seront effacés.'))return;location.reload()};
 mode62('wall');
 $('instruction').textContent='Importez une photo ou essayez un exemple.';
 controls62();
 </script>
 </main>
-<footer><span>LM Couleurs · V6.8 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
+<footer><span>LM Couleurs · V7.0 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
 </body>
 </html>
