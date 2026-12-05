@@ -126,7 +126,7 @@ details p{margin:8px 0}
 </style>
 </head>
 <body>
-<header><strong>LM COULEURS / COLOR STUDIO · V6.5</strong><a href="index.html">← Retour au site</a></header>
+<header><strong>LM COULEURS / COLOR STUDIO · V6.6</strong><a href="index.html">← Retour au site</a></header>
 <main>
   <div class="intro">
     <p class="eyebrow">Votre intérieur, votre imagination</p>
@@ -294,7 +294,7 @@ let fromCameraMobile=false;
 
 function effectiveMaxSide(){
   if(appleMobile)return 540;
-  if(mobile&&fromCameraMobile)return 640;
+  if(mobile&&fromCameraMobile)return 480;
   return mobile?800:1400;
 }
 
@@ -389,15 +389,21 @@ async function load(src,demo=false){
         if(typeof src==='string'&&src.startsWith('blob:'))URL.revokeObjectURL(src);
         return;
       }
-      const probe=await createImageBitmap(blob);
+      const scaleHint=mobile&&fromCameraMobile?0.25:0.5;
+      let probe=null;
+      try{
+        probe=await createImageBitmap(blob,{resizeWidth:effectiveMaxSide(),resizeHeight:effectiveMaxSide(),resizeQuality:'low'});
+      }catch{
+        probe=await createImageBitmap(blob);
+      }
       const origW=probe.width,origH=probe.height;
       const scale=Math.min(1,effectiveMaxSide()/Math.max(origW,origH));
       const targetW=Math.max(1,Math.round(origW*scale));
       const targetH=Math.max(1,Math.round(origH*scale));
       let resized=probe;
-      if(scale<1){
+      if(probe.width!==targetW||probe.height!==targetH){
         try{
-          resized=await createImageBitmap(blob,{resizeWidth:targetW,resizeHeight:targetH,resizeQuality:'medium'});
+          resized=await createImageBitmap(probe,{resizeWidth:targetW,resizeHeight:targetH,resizeQuality:'medium'});
           probe.close();
         }catch{
           resized=probe;
@@ -713,10 +719,13 @@ $('camera').onchange=e=>{
   const f=e.target.files[0];
   if(!f)return;
   fromCameraMobile=true;
-  load(mobile?f:URL.createObjectURL(f));
   const input=e.target;
-  if(mobile)setTimeout(()=>{input.value=''},800);
-  else input.value='';
+  status('Traitement de la photo…');
+  setTimeout(()=>{
+    load(f);
+    if(mobile)setTimeout(()=>{input.value=''},900);
+    else input.value='';
+  },mobile?180:0);
 };
 
 $('file').onchange=e=>{
@@ -988,6 +997,6 @@ $('instruction').textContent='Importez une photo ou essayez un exemple.';
 controls62();
 </script>
 </main>
-<footer><span>LM Couleurs · V6.5 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
+<footer><span>LM Couleurs · V6.6 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
 </body>
 </html>
