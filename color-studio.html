@@ -126,7 +126,7 @@ details p{margin:8px 0}
 </style>
 </head>
 <body>
-<header><strong>LM COULEURS / COLOR STUDIO · V6.7</strong><a href="index.html">← Retour au site</a></header>
+<header><strong>LM COULEURS / COLOR STUDIO · V6.8</strong><a href="index.html">← Retour au site</a></header>
 <main>
   <div class="intro">
     <p class="eyebrow">Votre intérieur, votre imagination</p>
@@ -674,14 +674,16 @@ const oldChoose=chooseColor;
 chooseColor=function(c){oldChoose(c);if(!zones.some(z=>z.mode==='add')){$('instruction').textContent='2 · Touchez le mur à repeindre.';status('')}};
 
 // Gestion séparée caméra vs galerie pour alléger la mémoire lors de la prise de photo directe sur mobile (Z Flip & iPhone)
+$('camera').addEventListener('click',()=>{$('camera').value=''});
 $('camera').onchange=e=>{
   const f=e.target.files[0];
   if(!f)return;
   fromCameraMobile=true;
-  load(f);
-  const input=e.target;
-  if(mobile)setTimeout(()=>{input.value=''},800);
-  else input.value='';
+  status('Chargement de votre photo…');
+  const reader=new FileReader();
+  reader.onload=()=>load(reader.result);
+  reader.onerror=()=>status('Impossible de lire la photo.');
+  reader.readAsDataURL(f);
 };
 
 $('file').onchange=e=>{
@@ -953,6 +955,6 @@ $('instruction').textContent='Importez une photo ou essayez un exemple.';
 controls62();
 </script>
 </main>
-<footer><span>LM Couleurs · V6.7 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
+<footer><span>LM Couleurs · V6.8 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
 </body>
 </html>
