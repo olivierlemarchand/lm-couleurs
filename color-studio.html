@@ -126,15 +126,14 @@ details p{margin:8px 0}
 </style>
 </head>
 <body>
-<header><strong>LM COULEURS / COLOR STUDIO · V7.0</strong><a href="index.html">← Retour au site</a></header>
+<header><strong>LM COULEURS / COLOR STUDIO · V7.1</strong><a href="index.html">← Retour au site</a></header>
 <main>
   <div class="intro">
     <p class="eyebrow">Votre intérieur, votre imagination</p>
     <h1>Osez la couleur !</h1>
     <p>Une photo, des couleurs, mille possibilités. À vous de jouer !</p>
     <div class="photo-actions">
-      <label class="btn camera-label">📷 Prendre une photo<input accept="image/*" capture="environment" hidden="" id="camera" type="file"/></label>
-      <label class="btn secondary" id="gallery">Importer<input accept="image/*" hidden="" id="file" type="file"/></label>
+      <label class="btn secondary" id="gallery">Importer une photo<input accept="image/*" hidden="" id="file" type="file"/></label>
       <button id="freshStudio" type="button" hidden>Nouvelle pièce (réinitialiser)</button><span id="demoSlot"><button id="demo" type="button">Essayer un exemple</button></span>
     </div>
   </div>
@@ -290,11 +289,10 @@ const $=id=>document.getElementById(id),
 
 const appleMobile=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const mobile=appleMobile||/Android|Mobile/i.test(navigator.userAgent);
-let fromCameraMobile=false;
+
 
 function effectiveMaxSide(){
   if(appleMobile)return 540;
-  if(mobile&&fromCameraMobile)return 640;
   return mobile?800:1400;
 }
 
@@ -471,7 +469,7 @@ palette.forEach(([name,c])=>{
 });
 
 const demoSrc='images/studio-exemple.jpg';
-$('demo').onclick=()=>{fromCameraMobile=false;load(demoSrc,true)};
+$('demo').onclick=()=>{load(demoSrc,true)};
 
 let aiMode=false,busy=false,prompts=[],aiZone=null,worker=null,workerURL=null,aiReady=false,preparing=false,explicitMode=false,requestMode='';
 const originalClick=v.onclick,originalRender=render;
@@ -674,27 +672,12 @@ for(const id of ['finish','undo','save'])$(id).disabled=true;
 const oldChoose=chooseColor;
 chooseColor=function(c){oldChoose(c);if(!zones.some(z=>z.mode==='add')){$('instruction').textContent='2 · Touchez le mur à repeindre.';status('')}};
 
-// Gestion séparée caméra vs galerie pour alléger la mémoire lors de la prise de photo directe sur mobile (Z Flip & iPhone)
-$('camera').addEventListener('click',()=>{$('camera').value=''});
-$('camera').onchange=e=>{
-  const f=e.target.files[0];
-  if(!f)return;
-  fromCameraMobile=true;
-  status('Chargement de votre photo…');
-  const reader=new FileReader();
-  reader.onload=()=>{const data=reader.result;e.target.value='';load(data);};
-  reader.onerror=()=>status('Impossible de lire la photo.');
-  reader.readAsDataURL(f);
-};
-
+// Import unique sur mobile et ordinateur.
+$('file').addEventListener('click',()=>{$('file').value=''});
 $('file').onchange=e=>{
   const f=e.target.files[0];
   if(!f)return;
-  fromCameraMobile=false;
-  load(appleMobile?f:URL.createObjectURL(f));
-  const input=e.target;
-  if(appleMobile)setTimeout(()=>{input.value=''},800);
-  else input.value='';
+  load(f);
 };
 
 // V6.2 / V6.5 : masques indépendants et repli automatique vers la sélection par couleur si l'IA dépasse la mémoire mobile
@@ -858,7 +841,7 @@ photoLoaded=function(){
   generation62++;
   const ticket=generation62;
   const deferAI=appleMobile;
-  fromCameraMobile=false;
+  
   zones=[];history62=[];serial62=0;semantic62={};
   originalPixels62=new Uint8ClampedArray(base.getContext('2d').getImageData(0,0,base.width,base.height).data);
   mode62('wall');loading62=false;refresh62();kind62='';
@@ -879,20 +862,20 @@ load=function(src,demo=false){
     return;
   }
   const ticket=++changeTicket62;
-  const cameraSource=fromCameraMobile;
   ++photoTicket;
   message62('Chargement de votre nouvelle photo…');
   changeQueue62=changeQueue62.catch(()=>{}).then(async()=>{
     await task62.catch(()=>{});
     if(ticket!==changeTicket62){if(typeof src==='string'&&src.startsWith('blob:'))URL.revokeObjectURL(src);return;}
-    kind62='';
+    await release62();
     if(ticket!==changeTicket62){if(typeof src==='string'&&src.startsWith('blob:'))URL.revokeObjectURL(src);return;}
     generation62++;loading62=false;ready=false;
     zones=[];history62=[];points=[];originalPixels62=null;semantic62={};
     favorites=[];prepared=null;drawCards();
+    $('surfaces62').replaceChildren();
+    aiDisabled64=false;
     for(const c of [v,base,mask,out]){c.width=1;c.height=1;}
     v.hidden=true;$('emptyPhoto').hidden=false;controls62();progress62('');
-    fromCameraMobile=cameraSource;
     load62(src,demo);
   }).catch(e=>message62('Impossible de charger la photo : '+e.message));
 };
@@ -974,6 +957,6 @@ $('instruction').textContent='Importez une photo ou essayez un exemple.';
 controls62();
 </script>
 </main>
-<footer><span>LM Couleurs · V7.0 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
+<footer><span>LM Couleurs · V7.1 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
 </body>
 </html>
