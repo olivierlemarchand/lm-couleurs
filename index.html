@@ -28,7 +28,7 @@ const gallery=document.querySelector('.gallery');
 // CONFIGURATION : numéros des réalisations vidéo (01 à 12).
 // Exemple : const videoSlots = ['05', '07'];
 // Pour chaque vidéo, déposer videos/realisation-05.mp4 et son aperçu images/realisation-05.jpg.
-const videoSlots = [];
+const videoSlots = ['05'];
 const viewer=document.getElementById('photo');
 const viewerImage=viewer.querySelector('img'), viewerVideo=viewer.querySelector('video');
 function resetViewer(){viewerVideo.pause();viewerVideo.removeAttribute('src');viewerVideo.load();viewerVideo.hidden=true;viewerImage.hidden=true;viewerImage.removeAttribute('src');}
