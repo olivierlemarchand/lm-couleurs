@@ -126,7 +126,7 @@ details p{margin:8px 0}
 </style>
 </head>
 <body>
-<header><strong>LM COULEURS / COLOR STUDIO · V6.4</strong><a href="index.html">← Retour au site</a></header>
+<header><strong>LM COULEURS / COLOR STUDIO · V6.5</strong><a href="index.html">← Retour au site</a></header>
 <main>
   <div class="intro">
     <p class="eyebrow">Votre intérieur, votre imagination</p>
@@ -290,9 +290,13 @@ const $=id=>document.getElementById(id),
 
 const appleMobile=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const mobile=appleMobile||/Android|Mobile/i.test(navigator.userAgent);
-// iOS WebKit limite fortement la mémoire par onglet : 540 px max sur iOS évite le rechargement (jetsam)
-// tout en gardant 800 px sur Android (Z Flip 3) et 1400 px sur PC.
-const maxSide=appleMobile?540:(mobile?800:1400);
+let fromCameraMobile=false;
+
+function effectiveMaxSide(){
+  if(appleMobile)return 540;
+  if(mobile&&fromCameraMobile)return 640;
+  return mobile?800:1400;
+}
 
 let points=[],zones=[],mode='add',ready=false,smartMode=true;
 let photoTicket=0;
@@ -346,7 +350,7 @@ function finalizeLoadedImage(src,drawSource,origW,origH,demo,ticket){
     if(typeof src==='string'&&src.startsWith('blob:'))URL.revokeObjectURL(src);
     return;
   }
-  const scale=Math.min(1,maxSide/Math.max(origW,origH));
+  const scale=Math.min(1,effectiveMaxSide()/Math.max(origW,origH));
   const targetW=Math.max(1,Math.round(origW*scale));
   const targetH=Math.max(1,Math.round(origH*scale));
   for(const c of [v,base,mask,out]){c.width=targetW;c.height=targetH}
@@ -355,7 +359,7 @@ function finalizeLoadedImage(src,drawSource,origW,origH,demo,ticket){
   bctx.drawImage(drawSource,0,0,targetW,targetH);
   drawSource?.close?.();
   if(typeof src==='string'&&src.startsWith('blob:')){
-    setTimeout(()=>URL.revokeObjectURL(src),1500);
+    setTimeout(()=>URL.revokeObjectURL(src),mobile?600:1500);
   }
   points=[];
   zones=[];
@@ -372,11 +376,12 @@ function finalizeLoadedImage(src,drawSource,origW,origH,demo,ticket){
   photoLoaded();
 }
 
-// Chargement optimisé iOS : sur appleMobile, createImageBitmap redimensionne nativement
-// avant décodage complet en RAM pour éviter le crash mémoire Safari (jetsam) avec les photos 24/48 MP.
+// Chargement optimisé mobile : createImageBitmap redimensionne nativement avant décodage complet en RAM
+// sur iOS et lors de la prise de photo caméra sur Android (Z Flip) pour éviter le pic mémoire.
 async function load(src,demo=false){
   const ticket=++photoTicket;
-  if(appleMobile&&typeof createImageBitmap==='function'){
+  const useBitmapResize=(appleMobile||(mobile&&fromCameraMobile))&&typeof createImageBitmap==='function';
+  if(useBitmapResize){
     try{
       status('Chargement de la photo…');
       const blob=src instanceof Blob?src:await (await fetch(src)).blob();
@@ -386,7 +391,7 @@ async function load(src,demo=false){
       }
       const probe=await createImageBitmap(blob);
       const origW=probe.width,origH=probe.height;
-      const scale=Math.min(1,maxSide/Math.max(origW,origH));
+      const scale=Math.min(1,effectiveMaxSide()/Math.max(origW,origH));
       const targetW=Math.max(1,Math.round(origW*scale));
       const targetH=Math.max(1,Math.round(origH*scale));
       let resized=probe;
@@ -496,13 +501,8 @@ palette.forEach(([name,c])=>{
   $('swatches').append(b);
 });
 
-$('file').onchange=e=>{
-  let f=e.target.files[0];
-  if(!f)return;
-  load(appleMobile?f:URL.createObjectURL(f));
-};
 const demoSrc='images/studio-exemple.jpg';
-$('demo').onclick=()=>load(demoSrc,true);
+$('demo').onclick=()=>{fromCameraMobile=false;load(demoSrc,true)};
 
 let aiMode=false,busy=false,prompts=[],aiZone=null,worker=null,workerURL=null,aiReady=false,preparing=false,explicitMode=false,requestMode='';
 const originalClick=v.onclick,originalRender=render;
@@ -678,7 +678,10 @@ function fileFrom(data,name){const [head,body]=data.split(',');return new File([
 $('leadform').onsubmit=e=>{
   e.preventDefault();
   const d=new FormData(e.target);
-  const text='Projet LM Couleurs\n'+['nom','email','commune','telephone','travaux','delai','commentaire'].map(k=>k+' : '+(d.get(k)||'—')).join('\n')+'\nAccord de recontact : '+(d.has('accord')?'Oui':'Non');
+  const text='Projet LM Couleurs
+'+['nom','email','commune','telephone','travaux','delai','commentaire'].map(k=>k+' : '+(d.get(k)||'—')).join('
+')+'
+Accord de recontact : '+(d.has('accord')?'Oui':'Non');
   const pics=favorites.length?favorites.slice():ready&&zones.some(z=>z.mode==='add')?[shot()]:[];
   const files=pics.map((f,i)=>fileFrom(f.image,'Simulation-'+(i+1)+'-'+f.color.slice(1)+'.jpg'));
   if(pics.length)files.unshift(fileFrom(base.toDataURL('image/jpeg',.88),'Photo-originale.jpg'));
@@ -690,7 +693,6 @@ $('downloadProject').onclick=()=>{if(!prepared)return;downloadFile(new File([pre
 $('shareProject').onclick=async()=>{if(!prepared)return;try{const data={title:'Mon projet LM Couleurs',text:prepared.text,files:prepared.files};if(!navigator.share||!navigator.canShare?.(data))throw Error('Partage de fichiers non disponible');await navigator.share(data)}catch(e){if(e.name!=='AbortError')$('deliveryStatus').textContent='Partage non disponible ici : téléchargez le dossier et joignez-le à votre message.'}};
 $('wa').onclick=()=>{if(!prepared)return;window.open('https://wa.me/?text='+encodeURIComponent(prepared.text),'_blank','noopener');$('deliveryStatus').textContent='Choisissez le destinataire dans WhatsApp. Les photos doivent être jointes manuellement ou via Partager les photos.'};
 
-$('camera').onchange=$('file').onchange;
 $('before').onclick=()=>{
   const before=$('before').getAttribute('aria-pressed')!=='true';
   $('before').setAttribute('aria-pressed',String(before));
@@ -706,24 +708,35 @@ for(const id of ['finish','undo','save'])$(id).disabled=true;
 const oldChoose=chooseColor;
 chooseColor=function(c){oldChoose(c);if(!zones.some(z=>z.mode==='add')){$('instruction').textContent='2 · Touchez le mur à repeindre.';status('')}};
 
-// Sur iOS Safari, vider e.target.value immédiatement après onchange peut annuler la référence au File
-// pendant le décodage asynchrone ; on le diffère légèrement sur appleMobile.
-const oldFile=$('file').onchange;
-$('file').onchange=$('camera').onchange=e=>{
-  oldFile(e);
+// Gestion séparée caméra vs galerie pour alléger la mémoire lors de la prise de photo directe sur mobile (Z Flip & iPhone)
+$('camera').onchange=e=>{
+  const f=e.target.files[0];
+  if(!f)return;
+  fromCameraMobile=true;
+  load(mobile?f:URL.createObjectURL(f));
+  const input=e.target;
+  if(mobile)setTimeout(()=>{input.value=''},800);
+  else input.value='';
+};
+
+$('file').onchange=e=>{
+  const f=e.target.files[0];
+  if(!f)return;
+  fromCameraMobile=false;
+  load(appleMobile?f:URL.createObjectURL(f));
   const input=e.target;
   if(appleMobile)setTimeout(()=>{input.value=''},800);
   else input.value='';
 };
 
-// V6.2 / V6.4 : masques indépendants et repli automatique vers la sélection par couleur si l'IA dépasse la mémoire iOS
+// V6.2 / V6.5 : masques indépendants et repli automatique vers la sélection par couleur si l'IA dépasse la mémoire mobile
 let engine62=null,kind62='',pending62=null,generation62=0,selected62='wall',serial62=0,history62=[],semantic62={},originalPixels62=null,task62=Promise.resolve(),loading62=false,aiDisabled64=false;
 const waitFrame62=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
 function progress62(text){$('progressText62').textContent=text;$('progress62').hidden=!text}
 function message62(text){$('aiState').textContent=text;status(text)}
 function mode62(){$('instruction').textContent='Choisissez une couleur, puis touchez la surface à repeindre.'}
 function controls62(){for(const id of ['ai','walls','ceiling','undo62','clear62','favorite','save'])$(id).disabled=!ready||loading62||(['undo62','clear62','favorite','save'].includes(id)&&!zones.length)}
-function snapshot62(){history62.push(zones.slice());if(history62.length>12)history62.shift()}
+function snapshot62(){history62.push(zones.slice());const maxHist=mobile?5:12;if(history62.length>maxHist)history62.shift()}
 
 function refresh62(){
   render();
@@ -778,8 +791,8 @@ function connected63(bits,w,h,point){
   return result;
 }
 
-// Sélection rapide par proximité colorimétrique (0 mémoire WASM) utilisée en repli immédiat sur iPhone
-// si le modèle IA dépasse le budget mémoire de Safari iOS.
+// Sélection rapide par proximité colorimétrique (0 mémoire WASM) utilisée en repli immédiat sur mobile
+// si le modèle IA dépasse le budget mémoire disponible.
 function colorMask64(point,tol=30){
   const w=base.width,h=base.height,src=originalPixels62||base.getContext('2d').getImageData(0,0,w,h).data;
   const sx=Math.max(0,Math.min(w-1,Math.floor(point.x))),sy=Math.max(0,Math.min(h-1,Math.floor(point.y)));
@@ -843,7 +856,6 @@ async function prepare62(){
   if(!engine62)engine62=createLocalEngine();
   progress62('Préparation de votre pièce… Vous pouvez choisir vos couleurs.');
   await waitFrame62();
-  // JPEG 0.92 pèse 5 à 10x moins en mémoire que PNG non compressé pour l'encodage base64
   await send62({type:'prepare',image:base.toDataURL('image/jpeg',0.92),w:base.width,h:base.height});
   kind62='sam';
 }
@@ -860,9 +872,9 @@ function run62(fn){
       if(ticket===generation62){
         console.warn(e);
         await release62();
-        if(appleMobile){
+        if(mobile){
           aiDisabled64=true;
-          message62('Mode rapide activé sur iPhone : touchez directement la surface à repeindre.');
+          message62('Mode rapide activé : touchez directement la surface à repeindre.');
         }else{
           message62('La sélection n’a pas abouti. Réessayez ou choisissez une autre surface.');
         }
@@ -877,11 +889,13 @@ function run62(fn){
 photoLoaded=function(){
   generation62++;
   const ticket=generation62;
+  const deferAI=appleMobile||(mobile&&fromCameraMobile);
+  fromCameraMobile=false;
   zones=[];history62=[];serial62=0;semantic62={};
   originalPixels62=new Uint8ClampedArray(base.getContext('2d').getImageData(0,0,base.width,base.height).data);
   mode62('wall');loading62=false;refresh62();kind62='';
   message62('Choisissez votre couleur.');
-  if(!appleMobile){
+  if(!deferAI){
     run62(async t=>{await prepare62();if(t===generation62)message62('Votre pièce est prête ! Touchez une surface.')});
   }else{
     message62('Choisissez une couleur, puis touchez une surface.');
@@ -919,8 +933,8 @@ function handleCanvasTap(clientX,clientY){
     return;
   }
 
-  // Sur iPhone, si l'IA a été désactivée suite à une contrainte mémoire, bascule fluide sur la détection par couleur
-  if(appleMobile&&aiDisabled64){
+  // Sur mobile, si l'IA a été désactivée suite à une contrainte mémoire, bascule fluide sur la détection par couleur
+  if(mobile&&aiDisabled64){
     try{
       addSurface62(colorMask64(point,+$('tol').value||28),'wall',color,point);
       message62('Surface peinte ! Choisissez une autre couleur et une autre surface.');
@@ -940,11 +954,11 @@ function handleCanvasTap(clientX,clientY){
       addSurface62(connected63(d.mask,base.width,base.height,point),'wall',color,point);
       message62('Surface peinte ! Choisissez une autre couleur et une autre surface.');
     }catch(err){
-      if(appleMobile&&t===generation62){
+      if(mobile&&t===generation62){
         await release62();
         aiDisabled64=true;
         addSurface62(colorMask64(point,+$('tol').value||28),'wall',color,point);
-        message62('Surface peinte (mode rapide iPhone) ! Touchez une autre surface si besoin.');
+        message62('Surface peinte (mode rapide) ! Touchez une autre surface si besoin.');
         return;
       }
       throw err;
@@ -974,6 +988,6 @@ $('instruction').textContent='Importez une photo ou essayez un exemple.';
 controls62();
 </script>
 </main>
-<footer><span>LM Couleurs · V6.4 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
+<footer><span>LM Couleurs · V6.5 · Simulation locale</span><span>Made with love by Daddy ♥</span></footer>
 </body>
 </html>
